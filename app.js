@@ -10,9 +10,9 @@
 
   // Global State
   let images = [];
-  let sortableInstance = null;
   let activePreviewBlobUrl = null;
   let currentAdjustIndex = null;
+  let currentViewerIndex = null;
 
   // DOM Elements
   const dropZone = document.getElementById('dropZone');
@@ -40,6 +40,17 @@
   const modalDownloadBtn = document.getElementById('modalDownloadBtn');
   const previewModalFilename = document.getElementById('previewModalFilename');
   const pdfSheetsContainer = document.getElementById('pdfSheetsContainer');
+
+  // Full-Size Image Viewer Modal Elements
+  const imageViewerModal = document.getElementById('imageViewerModal');
+  const viewerBackdrop = document.getElementById('viewerBackdrop');
+  const closeViewerBtn = document.getElementById('closeViewerBtn');
+  const viewerPrevBtn = document.getElementById('viewerPrevBtn');
+  const viewerNextBtn = document.getElementById('viewerNextBtn');
+  const viewerEditBtn = document.getElementById('viewerEditBtn');
+  const viewerModalTitle = document.getElementById('viewerModalTitle');
+  const viewerModalMeta = document.getElementById('viewerModalMeta');
+  const viewerModalImg = document.getElementById('viewerModalImg');
 
   // Image Adjustment & Crop Modal Elements
   const adjustModal = document.getElementById('adjustModal');
@@ -318,19 +329,8 @@
             ${displayW} &times; ${displayH} px
           </span>
         </div>
-        <div class="card-preview-area" title="Drag to reorder">
-          <div class="card-drag-hint">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-              <circle cx="9" cy="6" r="2"></circle>
-              <circle cx="15" cy="6" r="2"></circle>
-              <circle cx="9" cy="12" r="2"></circle>
-              <circle cx="15" cy="12" r="2"></circle>
-              <circle cx="9" cy="18" r="2"></circle>
-              <circle cx="15" cy="18" r="2"></circle>
-            </svg>
-            <span>Drag to reorder</span>
-          </div>
-          <img src="${item.dataUrl}" alt="Page ${index + 1}" style="transform: rotate(${item.rotation}deg); filter: ${filterStyle};" />
+        <div class="card-preview-area" title="Click to view full image" role="button" tabindex="0">
+          <img src="${item.dataUrl}" alt="Page ${index + 1}" draggable="false" style="transform: rotate(${item.rotation}deg); filter: ${filterStyle};" />
         </div>
         <div class="card-bottom-bar">
           <button class="card-icon-btn btn-move-prev" type="button" title="Move earlier" aria-label="Move earlier" ${index === 0 ? 'disabled' : ''}>
@@ -362,6 +362,19 @@
           </button>
         </div>
       `;
+
+      // Click image thumbnail to view full size
+      const previewArea = card.querySelector('.card-preview-area');
+      previewArea.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openImageViewer(parseInt(card.dataset.index, 10));
+      });
+      previewArea.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openImageViewer(parseInt(card.dataset.index, 10));
+        }
+      });
 
       // Button listeners
       const movePrevBtn = card.querySelector('.btn-move-prev');
@@ -438,8 +451,6 @@
     });
 
     imagesGrid.appendChild(addCard);
-
-    initSortable();
   }
 
   function movePage(fromIndex, toIndex) {
@@ -448,62 +459,6 @@
     images.splice(toIndex, 0, item);
     renderPages();
     showToast(`Moved to Page ${toIndex + 1}`);
-  }
-
-  function updateCardNumbering() {
-    const cards = imagesGrid.querySelectorAll('.clean-page-card');
-    cards.forEach((card, idx) => {
-      card.dataset.index = idx;
-      const pill = card.querySelector('.page-number-pill');
-      if (pill) pill.textContent = `Page ${idx + 1}`;
-
-      const movePrevBtn = card.querySelector('.btn-move-prev');
-      const moveNextBtn = card.querySelector('.btn-move-next');
-      if (movePrevBtn) movePrevBtn.disabled = (idx === 0);
-      if (moveNextBtn) moveNextBtn.disabled = (idx === cards.length - 1);
-    });
-  }
-
-  function initSortable() {
-    if (sortableInstance) {
-      sortableInstance.destroy();
-      sortableInstance = null;
-    }
-
-    if (window.Sortable && imagesGrid) {
-      sortableInstance = new window.Sortable(imagesGrid, {
-        animation: 160,
-        easing: 'cubic-bezier(0.2, 0, 0, 1)',
-        handle: '.card-preview-area',
-        draggable: '.clean-page-card',
-        filter: '.add-page-card',
-        preventOnFilter: false,
-        // Zero delay for desktop mouse dragging; quick 50ms delay on touch screens
-        delay: 50,
-        delayOnTouchOnly: true,
-        touchStartThreshold: 3,
-        forceFallback: false,
-        fallbackOnBody: true,
-        scroll: true,
-        scrollSensitivity: 80,
-        scrollSpeed: 16,
-        bubbleScroll: true,
-        ghostClass: 'sortable-ghost',
-        chosenClass: 'sortable-chosen',
-        dragClass: 'sortable-drag',
-        onStart: () => {
-          document.body.classList.add('is-sorting-active');
-        },
-        onEnd: (evt) => {
-          document.body.classList.remove('is-sorting-active');
-          if (evt.oldIndex !== evt.newIndex) {
-            const moved = images.splice(evt.oldIndex, 1)[0];
-            images.splice(evt.newIndex, 0, moved);
-            updateCardNumbering();
-          }
-        }
-      });
-    }
   }
 
   clearAllBtn.addEventListener('click', () => {
@@ -1173,12 +1128,83 @@
     closePreview();
   });
 
+  // ---------------------------------------------------------------------------
+  // Full-Size Image Viewer (Click Image to View)
+  // ---------------------------------------------------------------------------
+  async function openImageViewer(index) {
+    const item = images[index];
+    if (!item) return;
+    currentViewerIndex = index;
+
+    const isSwapped = item.rotation === 90 || item.rotation === 270;
+    const displayW = isSwapped ? item.height : item.width;
+    const displayH = isSwapped ? item.width : item.height;
+
+    viewerModalTitle.textContent = `Page ${index + 1} of ${images.length}`;
+    viewerModalMeta.textContent = `${displayW} × ${displayH} px`;
+
+    viewerPrevBtn.disabled = (index <= 0);
+    viewerNextBtn.disabled = (index >= images.length - 1);
+
+    if (item.rotation === 0) {
+      const b = item.brightness !== undefined ? item.brightness : 100;
+      const sat = item.saturation !== undefined ? item.saturation : 100;
+      const shp = item.sharpness !== undefined ? item.sharpness : 0;
+      const con = 100 + shp * 0.4;
+      viewerModalImg.style.filter = `brightness(${b}%) saturate(${sat}%) contrast(${con}%)`;
+      viewerModalImg.src = item.dataUrl;
+    } else {
+      viewerModalImg.style.filter = 'none';
+      const processed = await getProcessedImage(item);
+      if (currentViewerIndex !== index) return;
+      viewerModalImg.src = processed.dataUrl;
+    }
+
+    imageViewerModal.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeImageViewer() {
+    imageViewerModal.style.display = 'none';
+    viewerModalImg.src = '';
+    document.body.style.overflow = '';
+    currentViewerIndex = null;
+  }
+
+  closeViewerBtn.addEventListener('click', closeImageViewer);
+  viewerBackdrop.addEventListener('click', closeImageViewer);
+  viewerPrevBtn.addEventListener('click', () => {
+    if (currentViewerIndex !== null && currentViewerIndex > 0) {
+      openImageViewer(currentViewerIndex - 1);
+    }
+  });
+  viewerNextBtn.addEventListener('click', () => {
+    if (currentViewerIndex !== null && currentViewerIndex < images.length - 1) {
+      openImageViewer(currentViewerIndex + 1);
+    }
+  });
+  viewerEditBtn.addEventListener('click', () => {
+    const idx = currentViewerIndex;
+    closeImageViewer();
+    if (idx !== null) {
+      openAdjustModal(idx);
+    }
+  });
+
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (adjustModal.style.display !== 'none') {
         closeAdjustModal();
+      } else if (imageViewerModal.style.display !== 'none') {
+        closeImageViewer();
       } else if (previewModal.style.display !== 'none') {
         closePreview();
+      }
+    } else if (imageViewerModal.style.display !== 'none') {
+      if (e.key === 'ArrowLeft' && currentViewerIndex > 0) {
+        openImageViewer(currentViewerIndex - 1);
+      } else if (e.key === 'ArrowRight' && currentViewerIndex < images.length - 1) {
+        openImageViewer(currentViewerIndex + 1);
       }
     }
   });

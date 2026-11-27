@@ -149,7 +149,7 @@
             <div class="canvas-filled-header">
               <div class="canvas-header-info">
                 <span id="pagesCountHeading" class="pages-title">0 Pages Added</span>
-                <span class="pages-note">Drag thumbnails to reorder • Paste Ctrl+V anytime</span>
+                <span class="pages-note">Click any image to view • Use arrows to reorder • Paste Ctrl+V anytime</span>
               </div>
             </div>
             <div id="imagesGrid" class="pages-grid"></div>
@@ -279,6 +279,28 @@
       </div>
     </div>
 
+    <!-- Full-Size Image Viewer Modal -->
+    <div id="imageViewerModal" class="clean-modal" role="dialog" aria-modal="true" style="display: none;">
+      <div class="clean-modal-backdrop" id="viewerBackdrop"></div>
+      <div class="clean-modal-card viewer-modal-card">
+        <div class="modal-top">
+          <div class="modal-info">
+            <h3 id="viewerModalTitle">Page 1</h3>
+            <span id="viewerModalMeta" class="modal-filename"></span>
+          </div>
+          <div class="modal-buttons">
+            <button id="viewerPrevBtn" class="btn-clean btn-light viewer-nav-btn" type="button" aria-label="Previous image" title="Previous image">&#8249;</button>
+            <button id="viewerNextBtn" class="btn-clean btn-light viewer-nav-btn" type="button" aria-label="Next image" title="Next image">&#8250;</button>
+            <button id="viewerEditBtn" class="btn-clean btn-accent" type="button">Crop &amp; Edit</button>
+            <button id="closeViewerBtn" class="btn-clean btn-light modal-close-btn" type="button" aria-label="Close">✕</button>
+          </div>
+        </div>
+        <div class="viewer-stage">
+          <img id="viewerModalImg" src="" alt="Full size page preview" draggable="false" />
+        </div>
+      </div>
+    </div>
+
     <!-- PDF Preview Modal -->
     <div id="previewModal" class="clean-modal" role="dialog" aria-modal="true" style="display: none;">
       <div class="clean-modal-backdrop" id="modalBackdrop"></div>
@@ -304,7 +326,6 @@
   </div>
 
   <script src="jspdf.umd.min.js"></script>
-  <script src="sortable.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
