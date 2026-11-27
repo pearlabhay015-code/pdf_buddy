@@ -322,6 +322,10 @@
       const contrastVal = 100 + (item.sharpness || 0) * 0.4;
       const filterStyle = `brightness(${item.brightness || 100}%) saturate(${item.saturation || 100}%) contrast(${contrastVal}%)`;
 
+      const pageOptionsHtml = images.map((_, optIdx) =>
+        `<option value="${optIdx}" ${optIdx === index ? 'selected' : ''}>Page ${optIdx + 1}</option>`
+      ).join('');
+
       card.innerHTML = `
         <div class="card-top">
           <span class="page-number-pill">Page ${index + 1}</span>
@@ -333,16 +337,9 @@
           <img src="${item.dataUrl}" alt="Page ${index + 1}" draggable="false" style="transform: rotate(${item.rotation}deg); filter: ${filterStyle};" />
         </div>
         <div class="card-bottom-bar">
-          <button class="card-icon-btn btn-move-prev" type="button" title="Move earlier" aria-label="Move earlier" ${index === 0 ? 'disabled' : ''}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="15 18 9 12 15 6"></polyline>
-            </svg>
-          </button>
-          <button class="card-icon-btn btn-move-next" type="button" title="Move later" aria-label="Move later" ${index === images.length - 1 ? 'disabled' : ''}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="9 18 15 12 9 6"></polyline>
-            </svg>
-          </button>
+          <select class="page-pos-select" title="Move to page number" aria-label="Choose page number" ${images.length <= 1 ? 'disabled' : ''}>
+            ${pageOptionsHtml}
+          </select>
           <button class="card-icon-btn btn-adjust" type="button" title="Crop & Edit Image (Crop, Brightness, Sharpness & Saturation)" aria-label="Crop and edit image">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 20h9"></path>
@@ -363,12 +360,8 @@
         </div>
       `;
 
-      // Click image thumbnail to view full size
+      // Keyboard access on image thumbnail to view full size
       const previewArea = card.querySelector('.card-preview-area');
-      previewArea.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openImageViewer(parseInt(card.dataset.index, 10));
-      });
       previewArea.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -376,23 +369,21 @@
         }
       });
 
-      // Button listeners
-      const movePrevBtn = card.querySelector('.btn-move-prev');
-      const moveNextBtn = card.querySelector('.btn-move-next');
+      // Page position selector & button listeners
+      const pagePosSelect = card.querySelector('.page-pos-select');
       const adjustBtn = card.querySelector('.btn-adjust');
       const rotateBtn = card.querySelector('.btn-rotate');
       const removeBtn = card.querySelector('.btn-remove');
 
-      movePrevBtn.addEventListener('click', (e) => {
+      pagePosSelect.addEventListener('click', (e) => {
         e.stopPropagation();
-        const curIdx = parseInt(card.dataset.index, 10);
-        movePage(curIdx, curIdx - 1);
       });
 
-      moveNextBtn.addEventListener('click', (e) => {
+      pagePosSelect.addEventListener('change', (e) => {
         e.stopPropagation();
         const curIdx = parseInt(card.dataset.index, 10);
-        movePage(curIdx, curIdx + 1);
+        const targetIdx = parseInt(e.target.value, 10);
+        movePage(curIdx, targetIdx);
       });
 
       adjustBtn.addEventListener('click', (e) => {
@@ -453,8 +444,20 @@
     imagesGrid.appendChild(addCard);
   }
 
+  // Delegated click handler so clicking any inserted image always opens the full-size viewer
+  imagesGrid.addEventListener('click', (e) => {
+    const previewArea = e.target.closest('.card-preview-area');
+    if (previewArea) {
+      const card = previewArea.closest('.clean-page-card');
+      if (card && card.dataset.index !== undefined) {
+        e.stopPropagation();
+        openImageViewer(parseInt(card.dataset.index, 10));
+      }
+    }
+  });
+
   function movePage(fromIndex, toIndex) {
-    if (toIndex < 0 || toIndex >= images.length) return;
+    if (toIndex < 0 || toIndex >= images.length || fromIndex === toIndex) return;
     const item = images.splice(fromIndex, 1)[0];
     images.splice(toIndex, 0, item);
     renderPages();
@@ -1146,6 +1149,9 @@
     viewerPrevBtn.disabled = (index <= 0);
     viewerNextBtn.disabled = (index >= images.length - 1);
 
+    imageViewerModal.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+
     if (item.rotation === 0) {
       const b = item.brightness !== undefined ? item.brightness : 100;
       const sat = item.saturation !== undefined ? item.saturation : 100;
@@ -1155,13 +1161,11 @@
       viewerModalImg.src = item.dataUrl;
     } else {
       viewerModalImg.style.filter = 'none';
+      viewerModalImg.src = item.dataUrl;
       const processed = await getProcessedImage(item);
       if (currentViewerIndex !== index) return;
       viewerModalImg.src = processed.dataUrl;
     }
-
-    imageViewerModal.style.display = 'flex';
-    document.body.style.overflow = 'hidden';
   }
 
   function closeImageViewer() {
